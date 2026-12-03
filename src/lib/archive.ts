@@ -3,7 +3,35 @@ import type { ArchiveData, Listing } from "@/lib/archive-types";
 import { catalog, filesByGroup } from "@/lib/catalog";
 import type { ListedFile } from "@/lib/files";
 
-export const archive = data as ArchiveData;
+const snapshot = data as ArchiveData;
+const meikaiFiles = filesByGroup.get("meikai_")!;
+const listings = Object.fromEntries(Object.entries(snapshot.listings).filter(([, listing]) => listing.uploader !== "meikai_"));
+const pageSize = 15;
+const pageCount = Math.ceil(meikaiFiles.length / pageSize);
+for (let page = 1; page <= pageCount; page++) {
+  const listing: Listing = {
+    uploader: "meikai_", page,
+    ids: meikaiFiles.slice((page - 1) * pageSize, page * pageSize).map(file => file.id),
+    pagination: Array.from({ length: pageCount }, (_, index) => ({ page: index + 1, kind: "page", active: index + 1 === page })),
+  };
+  if (page > 1) listing.pagination.unshift({ page: page - 1, kind: "previous", active: false });
+  if (page < pageCount) listing.pagination.push({ page: page + 1, kind: "next", active: false });
+  listings[`/meikai_/index/date/desc/${page}`] = listing;
+  if (page === 1) listings["/meikai_"] = listing;
+}
+const meikai = snapshot.uploaders.meikai_;
+const downloads = meikaiFiles.reduce((sum, file) => sum + Number(snapshot.files[`meikai_/${file.id}`]?.counter ?? 0), 0);
+export const archive: ArchiveData = {
+  ...snapshot, listings,
+  uploaders: { ...snapshot.uploaders, meikai_: {
+    ...meikai,
+    information: meikai.information.map(field => {
+      if (field.label === "ファイル") return { ...field, value: `${meikaiFiles.length} ファイル` };
+      if (field.label === "ダウンロード") return { ...field, value: `${downloads} ダウンロード` };
+      return field;
+    }),
+  } },
+};
 const tableFilesByKey = new Map<string, ListedFile>();
 for (const file of catalog.files) {
   const key = `${file.uploader}/${file.id}`;

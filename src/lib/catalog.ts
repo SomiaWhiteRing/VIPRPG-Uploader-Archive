@@ -5,7 +5,7 @@ import downloadSnapshot from "@/data/ia-downloads.json";
 import storage from "@/data/ia-storage.json";
 import aliasSnapshot from "@/data/source-aliases.json";
 import { canDownload, type ArchiveFile, type Uploader } from "@/lib/files";
-import { excludedUploaders } from "@/lib/uploader-visibility";
+import { excludedUploaders, meikaiGameIds } from "@/lib/uploader-visibility";
 
 const supplements: { releaseUrl: string; files: { uploader: string; id: string; url: string; md5: string; size: number; modified: boolean; releaseUrl?: string }[] } = supplementSnapshot;
 const supplementsByKey = new Map(supplements.files.map(file => [`${file.uploader}/${file.id}`, file]));
@@ -17,7 +17,8 @@ export const catalog: { updatedAt: string; identifier: string; groups: Uploader[
   ...snapshot,
   identifier: storage.identifier,
   groups: snapshot.groups.filter(group => !excludedUploaders.has(group.slug)),
-  files: snapshot.files.filter(file => !excludedUploaders.has(file.uploader)).map(source => {
+  files: snapshot.files.filter(file => !excludedUploaders.has(file.uploader)
+    && (file.uploader !== "meikai_" || meikaiGameIds.has(file.id))).map(source => {
     const key = `${source.uploader}/${source.id}`;
     const canonical = sourceAliases[key];
     const file = canonical ? { ...snapshotByKey.get(canonical)!, uploader: source.uploader, sourceUrl: source.sourceUrl } : source;
@@ -40,6 +41,11 @@ for (const file of catalog.files) {
 }
 for (const files of filesByGroup.values()) files.sort((a, b) => Number(b.id) - Number(a.id));
 for (const group of catalog.groups) {
-  group.counts.available = (filesByGroup.get(group.slug) || []).filter(canDownload).length;
+  const files = filesByGroup.get(group.slug) || [];
+  if (group.slug === "meikai_") {
+    group.total = files.length;
+    group.counts = {};
+  }
+  group.counts.available = files.filter(canDownload).length;
 }
 
